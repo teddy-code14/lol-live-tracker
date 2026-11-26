@@ -1,0 +1,4 @@
+config.json
+matches/
+dist/
+*.user
