@@ -13,6 +13,7 @@
 //   - Aucun droit administrateur requis
 
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -73,7 +74,7 @@ namespace LoLLiveTracker
             return ev;
         }
 
-        public List<Dictionary<string, object>> Update(object[] itemsList, double currentTime, string playerName)
+        public List<Dictionary<string, object>> Update(IList itemsList, double currentTime, string playerName)
         {
             List<Dictionary<string, object>> confirmed = new List<Dictionary<string, object>>();
             Dictionary<int, int> curCounts = new Dictionary<int, int>();
@@ -81,7 +82,7 @@ namespace LoLLiveTracker
 
             if (itemsList != null)
             {
-                for (int i = 0; i < itemsList.Length; i++)
+                for (int i = 0; i < itemsList.Count; i++)
                 {
                     Dictionary<string, object> it = itemsList[i] as Dictionary<string, object>;
                     if (it == null) continue;
@@ -216,8 +217,8 @@ namespace LoLLiveTracker
             Dictionary<string, object> activePlayer = data.ContainsKey("activePlayer") ? data["activePlayer"] as Dictionary<string, object> : null;
             Dictionary<string, object> gameData = data.ContainsKey("gameData") ? data["gameData"] as Dictionary<string, object> : null;
             Dictionary<string, object> eventsObj = data.ContainsKey("events") ? data["events"] as Dictionary<string, object> : null;
-            object[] riotEvents = (eventsObj != null && eventsObj.ContainsKey("Events")) ? eventsObj["Events"] as object[] : null;
-            object[] allPlayers = data.ContainsKey("allPlayers") ? data["allPlayers"] as object[] : null;
+            IList riotEvents = Program.AsList(eventsObj, "Events");
+            IList allPlayers = Program.AsList(data, "allPlayers");
 
             double currentTime = Program.GetDouble(gameData, "gameTime", 0.0);
             if (GameStartWallTs <= 0.0 && currentTime >= 0.0)
@@ -280,14 +281,14 @@ namespace LoLLiveTracker
                 }
             }
 
-            if (riotEvents != null && riotEvents.Length > _lastRiotEventCount)
+            if (riotEvents != null && riotEvents.Count > _lastRiotEventCount)
             {
-                for (int i = _lastRiotEventCount; i < riotEvents.Length; i++)
+                for (int i = _lastRiotEventCount; i < riotEvents.Count; i++)
                 {
                     Dictionary<string, object> ev = riotEvents[i] as Dictionary<string, object>;
                     if (ev != null) EventsLog.Add(ev);
                 }
-                _lastRiotEventCount = riotEvents.Length;
+                _lastRiotEventCount = riotEvents.Count;
             }
 
             string sName = MySummonerName ?? "";
@@ -373,7 +374,7 @@ namespace LoLLiveTracker
 
             if (meEntry != null)
             {
-                object[] items = meEntry.ContainsKey("items") ? meEntry["items"] as object[] : null;
+                IList items = Program.AsList(meEntry, "items");
                 List<Dictionary<string, object>> bought = _inventory.Update(items, currentTime, sName);
                 for (int i = 0; i < bought.Count; i++) EventsLog.Add(bought[i]);
             }
@@ -511,12 +512,34 @@ namespace LoLLiveTracker
         [DllImport("user32.dll", CharSet = CharSet.Auto)]
         private static extern bool DestroyIcon(IntPtr handle);
 
+        private static void ConfigureTls()
+        {
+            ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | SecurityProtocolType.Tls12;
+            // Accepter le certificat auto-signé UNIQUEMENT pour l'API locale Riot sur 127.0.0.1:2999
+            ServicePointManager.ServerCertificateValidationCallback = delegate(object sender, X509Certificate cert, X509Chain chain, SslPolicyErrors errors)
+            {
+                HttpWebRequest req = sender as HttpWebRequest;
+                if (req != null && req.RequestUri != null && req.RequestUri.Host == "127.0.0.1" && req.RequestUri.Port == 2999)
+                {
+                    return true;
+                }
+                return errors == SslPolicyErrors.None;
+            };
+        }
+
         [STAThread]
         private static int Main(string[] args)
         {
-            if (args != null && args.Length > 0 && string.Equals(args[0], "--selftest", StringComparison.OrdinalIgnoreCase))
+            if (args != null && args.Length > 0)
             {
-                return RunSelfTest();
+                if (string.Equals(args[0], "--selftest", StringComparison.OrdinalIgnoreCase))
+                {
+                    return RunSelfTest();
+                }
+                if (string.Equals(args[0], "--probe", StringComparison.OrdinalIgnoreCase))
+                {
+                    return RunLiveProbe();
+                }
             }
 
             bool createdNew = false;
@@ -528,17 +551,7 @@ namespace LoLLiveTracker
                     return 0;
                 }
 
-                ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | SecurityProtocolType.Tls12;
-                // Accepter le certificat auto-signé UNIQUEMENT pour l'API locale Riot sur 127.0.0.1:2999
-                ServicePointManager.ServerCertificateValidationCallback = delegate(object sender, X509Certificate cert, X509Chain chain, SslPolicyErrors errors)
-                {
-                    HttpWebRequest req = sender as HttpWebRequest;
-                    if (req != null && req.RequestUri != null && req.RequestUri.Host == "127.0.0.1" && req.RequestUri.Port == 2999)
-                    {
-                        return true;
-                    }
-                    return errors == SslPolicyErrors.None;
-                };
+                ConfigureTls();
 
                 _config = LoadConfig();
                 Directory.CreateDirectory(MatchesDir);
@@ -626,8 +639,8 @@ namespace LoLLiveTracker
                         if (data != null)
                         {
                             Dictionary<string, object> evObj = data.ContainsKey("events") ? data["events"] as Dictionary<string, object> : null;
-                            object[] evArr = (evObj != null && evObj.ContainsKey("Events")) ? evObj["Events"] as object[] : null;
-                            if (evArr != null && evArr.Length > 0)
+                            IList evArr = AsList(evObj, "Events");
+                            if (evArr != null && evArr.Count > 0)
                             {
                                 if (activeSession == null) activeSession = new MatchSession();
                                 double nowWall = GetUnixTimeSeconds();
@@ -946,7 +959,13 @@ namespace LoLLiveTracker
             }
         }
 
-        internal static Dictionary<string, object> FindActivePlayerEntry(object[] allPlayers, Dictionary<string, object> activePlayer, string mySummonerName)
+        internal static IList AsList(Dictionary<string, object> dict, string key)
+        {
+            if (dict == null || !dict.ContainsKey(key) || dict[key] == null) return null;
+            return dict[key] as IList;
+        }
+
+        internal static Dictionary<string, object> FindActivePlayerEntry(IList allPlayers, Dictionary<string, object> activePlayer, string mySummonerName)
         {
             if (allPlayers == null) return null;
             List<string> candidates = new List<string>();
@@ -959,7 +978,7 @@ namespace LoLLiveTracker
             AddCandidate(candidates, mySummonerName);
             if (candidates.Count == 0) return null;
 
-            for (int i = 0; i < allPlayers.Length; i++)
+            for (int i = 0; i < allPlayers.Count; i++)
             {
                 Dictionary<string, object> p = allPlayers[i] as Dictionary<string, object>;
                 if (p == null) continue;
@@ -967,6 +986,18 @@ namespace LoLLiveTracker
                 for (int v = 0; v < vals.Length; v++)
                 {
                     if (!string.IsNullOrEmpty(vals[v]) && candidates.Contains(vals[v])) return p;
+                }
+            }
+            for (int i = 0; i < allPlayers.Count; i++)
+            {
+                Dictionary<string, object> p = allPlayers[i] as Dictionary<string, object>;
+                if (p == null) continue;
+                string pn = GetString(p, "summonerName").ToLowerInvariant();
+                if (string.IsNullOrEmpty(pn)) pn = GetString(p, "riotId").ToLowerInvariant();
+                if (string.IsNullOrEmpty(pn)) continue;
+                for (int c = 0; c < candidates.Count; c++)
+                {
+                    if (pn.Contains(candidates[c]) || candidates[c].Contains(pn)) return p;
                 }
             }
             return null;
@@ -1016,22 +1047,65 @@ namespace LoLLiveTracker
             return sb.Length > 0 ? sb.ToString() : "Match";
         }
 
+        private static int RunLiveProbe()
+        {
+            ConfigureTls();
+            try
+            {
+                string raw = HttpGet(LiveClientUrl, null, 2000);
+                if (string.IsNullOrEmpty(raw))
+                {
+                    Console.WriteLine("LIVE_PROBE_IDLE");
+                    return 2;
+                }
+                Dictionary<string, object> data = Json.Deserialize<Dictionary<string, object>>(raw);
+                Dictionary<string, object> evObj = data != null && data.ContainsKey("events") ? data["events"] as Dictionary<string, object> : null;
+                IList evArr = AsList(evObj, "Events");
+                if (data == null || evArr == null || evArr.Count == 0)
+                {
+                    Console.WriteLine("LIVE_PROBE_IDLE");
+                    return 2;
+                }
+                MatchSession s = new MatchSession();
+                s.ProcessSample(data, GetUnixTimeSeconds());
+                Console.WriteLine(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "LIVE_PROBE_OK champ={0} player={1} time={2:0.0}s events={3}",
+                    string.IsNullOrEmpty(s.ChampionName) ? "?" : s.ChampionName,
+                    string.IsNullOrEmpty(s.MySummonerName) ? "?" : s.MySummonerName,
+                    s.FinalGameTime,
+                    s.EventsLog.Count
+                ));
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("LIVE_PROBE_IDLE err=" + ex.Message);
+                return 2;
+            }
+        }
+
+        private static Dictionary<string, object> RoundTripJson(Dictionary<string, object> sample)
+        {
+            return Json.Deserialize<Dictionary<string, object>>(Json.Serialize(sample));
+        }
+
         private static int RunSelfTest()
         {
             MatchSession s = new MatchSession();
             Dictionary<string, object> ev0 = new Dictionary<string, object> { { "EventName", "GameStart" }, { "EventTime", 0.0 } };
 
-            // Frame 1 : t=70s, 1000/1000 HP, 500 mana, no items
-            Dictionary<string, object> s1 = MakeSample(70.0, 1000.0, 1000.0, 500.0, 500.0, new object[] { ev0 }, new object[0]);
+            // Frame 1 : t=70s, 1000/1000 HP, 500 mana, no items (round-trippé en JSON pour tester ArrayList)
+            Dictionary<string, object> s1 = RoundTripJson(MakeSample(70.0, 1000.0, 1000.0, 500.0, 500.0, new object[] { ev0 }, new object[0]));
             s.ProcessSample(s1, 1070.0);
 
             // Frame 2 : t=71s, 800/1000 HP (-20% -> Trade_HP_Loss), 420 mana (-80 -> Spell_Cast), item 3070
             Dictionary<string, object> it1 = new Dictionary<string, object> { { "itemID", 3070 }, { "displayName", "Tear" } };
-            Dictionary<string, object> s2 = MakeSample(71.0, 800.0, 1000.0, 420.0, 500.0, new object[] { ev0 }, new object[] { it1 });
+            Dictionary<string, object> s2 = RoundTripJson(MakeSample(71.0, 800.0, 1000.0, 420.0, 500.0, new object[] { ev0 }, new object[] { it1 }));
             s.ProcessSample(s2, 1071.0);
 
             // Frame 3 : t=76s, item 3070 confirmed (>4s)
-            Dictionary<string, object> s3 = MakeSample(76.0, 820.0, 1000.0, 420.0, 500.0, new object[] { ev0 }, new object[] { it1 });
+            Dictionary<string, object> s3 = RoundTripJson(MakeSample(76.0, 820.0, 1000.0, 420.0, 500.0, new object[] { ev0 }, new object[] { it1 }));
             s.ProcessSample(s3, 1076.0);
 
             Dictionary<string, object> payload = s.FinalizeAndBuildPayload(1076.0);
@@ -1045,12 +1119,12 @@ namespace LoLLiveTracker
                 if (nm == "Item_Purchased") hasItem = true;
             }
             string serialized = Json.Serialize(payload);
-            if (!hasTrade || !hasSpell || !hasItem || string.IsNullOrEmpty(serialized))
+            if (!hasTrade || !hasSpell || !hasItem || string.IsNullOrEmpty(serialized) || string.IsNullOrEmpty(s.ChampionName))
             {
                 Console.Error.WriteLine("SELFTEST_FAILED");
                 return 1;
             }
-            Console.WriteLine("SELFTEST_OK events=" + evs.Count + " json_bytes=" + serialized.Length);
+            Console.WriteLine("SELFTEST_OK champ=" + s.ChampionName + " events=" + evs.Count + " json_bytes=" + serialized.Length);
             return 0;
         }
 
