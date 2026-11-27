@@ -547,7 +547,6 @@ namespace LoLLiveTracker
             {
                 if (!createdNew)
                 {
-                    MessageBox.Show("LoL Live Tracker tourne déjà dans la barre des tâches.", "LoL Live Tracker", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return 0;
                 }
 
@@ -611,11 +610,6 @@ namespace LoLLiveTracker
                 Thread worker = new Thread(PollLoop);
                 worker.IsBackground = true;
                 worker.Start();
-
-                if (string.IsNullOrEmpty(_config.tracker_token))
-                {
-                    _tray.ShowBalloonTip(4000, "LoL Live Tracker prêt", "Cliquez droit sur l'icône pour coller votre token personnel.", ToolTipIcon.Info);
-                }
 
                 Application.Run();
                 return 0;
@@ -712,12 +706,10 @@ namespace LoLLiveTracker
                     if (sent)
                     {
                         UpdateTrayState(_iconOk, "LoL Live Tracker — Match envoyé !", "Dernier match envoyé : " + champSafe);
-                        ShowBalloon("Match synchronisé", champSafe + " envoyé à LoL Pipeline Studio !", ToolTipIcon.Info);
                     }
                     else
                     {
                         UpdateTrayState(_iconWarn, "LoL Live Tracker — Sauvé localement", "Sauvé en local (envoi serveur échoué)");
-                        ShowBalloon("Envoi serveur impossible", "Match sauvegardé dans matches\\" + fileName, ToolTipIcon.Warning);
                     }
                 }
                 else
@@ -857,24 +849,6 @@ namespace LoLLiveTracker
                     _tray.Icon = icon;
                     _tray.Text = tooltip.Length > 63 ? tooltip.Substring(0, 63) : tooltip;
                     if (_statusItem != null) _statusItem.Text = menuStatus;
-                }
-            }
-            catch { }
-        }
-
-        private static void ShowBalloon(string title, string text, ToolTipIcon icon)
-        {
-            if (_tray == null) return;
-            try
-            {
-                Control inv = _tray.ContextMenuStrip;
-                if (inv != null && inv.IsHandleCreated && inv.InvokeRequired)
-                {
-                    inv.BeginInvoke((MethodInvoker)delegate { _tray.ShowBalloonTip(3500, title, text, icon); });
-                }
-                else
-                {
-                    _tray.ShowBalloonTip(3500, title, text, icon);
                 }
             }
             catch { }
