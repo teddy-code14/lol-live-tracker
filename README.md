@@ -29,6 +29,10 @@ Une copie du JSON envoyé est toujours enregistrée localement dans `matches/` :
 - Achats d'objets (`Item_Purchased` avec filtre anti-annulation)
 - Pauses détectées (utile en tournoi / scrim)
 
+## Désinstallation propre en 1 clic
+
+Clic droit sur l'icône **Scrubby** dans la barre des tâches → **Désinstaller proprement...** : cela retire automatiquement l'entrée de démarrage Windows et supprime uniquement les fichiers du tracker (`LoLLiveTracker.exe`, `config.json`, `LISEZMOI.txt`, `matches/`).
+
 ## Compiler soi-même en 1 clic
 
 Sur n'importe quel PC Windows 10/11 (rien à installer) :

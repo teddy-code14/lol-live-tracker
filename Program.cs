@@ -641,6 +641,10 @@ namespace LoLLiveTracker
                 menu.Items.Add(_startupItem);
 
                 menu.Items.Add(new ToolStripSeparator());
+                ToolStripMenuItem uninstallItem = new ToolStripMenuItem("Désinstaller proprement...");
+                uninstallItem.Click += delegate { UninstallApp(); };
+                menu.Items.Add(uninstallItem);
+
                 ToolStripMenuItem quitItem = new ToolStripMenuItem("Quitter");
                 quitItem.Click += delegate
                 {
@@ -864,6 +868,75 @@ namespace LoLLiveTracker
                 File.WriteAllText(ConfigPath, Json.Serialize(cfg), Encoding.UTF8);
             }
             catch { }
+        }
+
+        private static void UninstallApp()
+        {
+            DialogResult res = MessageBox.Show(
+                "Veux-tu désinstaller Scrubby Live Tracker ?\n\n"
+                + "Cela va supprimer proprement :\n"
+                + "• Le lancement automatique au démarrage de Windows\n"
+                + "• config.json, LISEZMOI.txt et le dossier matches/\n"
+                + "• LoLLiveTracker.exe (et son dossier s'il est vide)\n\n"
+                + "Aucun autre fichier de ton PC ne sera touché.",
+                "Désinstaller Scrubby Live Tracker",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question,
+                MessageBoxDefaultButton.Button2
+            );
+            if (res != DialogResult.Yes) return;
+
+            try
+            {
+                // 1) Retirer la clé de démarrage Windows
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(StartupRegKey, true))
+                {
+                    if (key != null) key.DeleteValue(StartupValueName, false);
+                }
+            }
+            catch { }
+
+            try
+            {
+                // 2) Supprimer uniquement nos fichiers connus (config.json, LISEZMOI.txt, matches/)
+                if (File.Exists(ConfigPath)) File.Delete(ConfigPath);
+            }
+            catch { }
+            try
+            {
+                string readmePath = Path.Combine(BaseDir, "LISEZMOI.txt");
+                if (File.Exists(readmePath)) File.Delete(readmePath);
+            }
+            catch { }
+            try
+            {
+                if (Directory.Exists(MatchesDir)) Directory.Delete(MatchesDir, true);
+            }
+            catch { }
+
+            // 3) Fermer l'app puis supprimer l'exécutable (et le dossier parent uniquement s'il est vide)
+            try
+            {
+                string exePath = Application.ExecutablePath;
+                string dirPath = BaseDir.TrimEnd('\\', '/');
+                string cmdArgs = string.Format(
+                    CultureInfo.InvariantCulture,
+                    "/c ping 127.0.0.1 -n 3 > nul & del /f /q \"{0}\" & rmdir \"{1}\" 2>nul",
+                    exePath.Replace("\"", ""),
+                    dirPath.Replace("\"", "")
+                );
+                System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo("cmd.exe", cmdArgs);
+                psi.CreateNoWindow = true;
+                psi.UseShellExecute = false;
+                psi.WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden;
+                psi.WorkingDirectory = Path.GetTempPath();
+                System.Diagnostics.Process.Start(psi);
+            }
+            catch { }
+
+            _running = false;
+            if (_tray != null) _tray.Visible = false;
+            Application.ExitThread();
         }
 
         private static bool IsStartupEnabled()
