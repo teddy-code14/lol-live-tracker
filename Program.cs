@@ -540,6 +540,7 @@ namespace LoLLiveTracker
         private const string LiveClientUrl = "https://127.0.0.1:2999/liveclientdata/allgamedata";
         private const string StartupRegKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string StartupValueName = "LoLLiveTracker";
+        private const int MaxLocalMatches = 50;
 
         private static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = 16 * 1024 * 1024 };
         private static readonly string BaseDir = AppDomain.CurrentDomain.BaseDirectory;
@@ -601,6 +602,7 @@ namespace LoLLiveTracker
 
                 _config = LoadConfig();
                 Directory.CreateDirectory(MatchesDir);
+                PruneOldMatches();
 
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
@@ -729,6 +731,7 @@ namespace LoLLiveTracker
                 string fullPath = Path.Combine(MatchesDir, fileName);
                 string jsonStr = Json.Serialize(payload);
                 File.WriteAllText(fullPath, jsonStr, new UTF8Encoding(false));
+                PruneOldMatches();
 
                 TrackerConfig cfg = _config;
                 if (cfg != null && cfg.auto_upload && !string.IsNullOrEmpty(cfg.server_url) && !string.IsNullOrEmpty(cfg.tracker_token))
@@ -768,6 +771,26 @@ namespace LoLLiveTracker
             {
                 UpdateTrayState(_iconWarn, "Scrubby Live Tracker — Erreur sauvegarde", "Erreur lors de la sauvegarde locale");
             }
+        }
+
+        private static void PruneOldMatches()
+        {
+            try
+            {
+                if (!Directory.Exists(MatchesDir)) return;
+                string[] files = Directory.GetFiles(MatchesDir, "match_*.json");
+                if (files.Length <= MaxLocalMatches) return;
+                Array.Sort(files, delegate(string a, string b)
+                {
+                    return File.GetLastWriteTimeUtc(b).CompareTo(File.GetLastWriteTimeUtc(a));
+                });
+                for (int i = MaxLocalMatches; i < files.Length; i++)
+                {
+                    try { File.Delete(files[i]); }
+                    catch { }
+                }
+            }
+            catch { }
         }
 
         private static void OpenConfigDialog()
