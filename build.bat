@@ -7,7 +7,10 @@ if not exist "%CSC%" (
 )
 if not exist "dist" mkdir "dist"
 
-"%CSC%" /nologo /target:winexe /optimize+ /platform:anycpu ^
+set ICON_ARG=
+if exist "scrubby.ico" set ICON_ARG=/win32icon:scrubby.ico
+
+"%CSC%" /nologo /target:winexe /optimize+ /platform:anycpu %ICON_ARG% ^
   /out:"dist\LoLLiveTracker.exe" ^
   /r:System.dll ^
   /r:System.Drawing.dll ^

@@ -458,6 +458,7 @@ namespace LoLLiveTracker
         public ConfigForm(TrackerConfig current)
         {
             Text = "Scrubby Live Tracker — Configuration";
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             Width = 460;
             Height = 250;
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -607,10 +608,10 @@ namespace LoLLiveTracker
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
 
-                _iconIdle = CreateBadgeIcon(Color.FromArgb(148, 163, 184));
-                _iconActive = CreateBadgeIcon(Color.FromArgb(34, 197, 94));
-                _iconOk = CreateBadgeIcon(Color.FromArgb(56, 189, 248));
-                _iconWarn = CreateBadgeIcon(Color.FromArgb(245, 158, 11));
+                _iconIdle = CreateTrayIcon(Color.Transparent);
+                _iconActive = CreateTrayIcon(Color.FromArgb(34, 197, 94));
+                _iconOk = CreateTrayIcon(Color.FromArgb(56, 189, 248));
+                _iconWarn = CreateTrayIcon(Color.FromArgb(245, 158, 11));
 
                 ContextMenuStrip menu = new ContextMenuStrip();
                 _statusItem = new ToolStripMenuItem("Statut : En attente de LoL...");
@@ -924,25 +925,56 @@ namespace LoLLiveTracker
             catch { }
         }
 
-        private static Icon CreateBadgeIcon(Color fill)
+        private static Icon CreateTrayIcon(Color statusDot)
         {
             using (Bitmap bmp = new Bitmap(32, 32))
             using (Graphics g = Graphics.FromImage(bmp))
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                 g.Clear(Color.Transparent);
-                using (SolidBrush bg = new SolidBrush(Color.FromArgb(15, 23, 42)))
+
+                bool drewBase = false;
+                try
                 {
-                    g.FillEllipse(bg, 2, 2, 28, 28);
+                    using (Icon exeIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath))
+                    {
+                        if (exeIcon != null)
+                        {
+                            using (Bitmap srcBmp = exeIcon.ToBitmap())
+                            {
+                                g.DrawImage(srcBmp, new Rectangle(0, 0, 32, 32));
+                                drewBase = true;
+                            }
+                        }
+                    }
                 }
-                using (SolidBrush dot = new SolidBrush(fill))
+                catch { drewBase = false; }
+
+                if (!drewBase)
                 {
-                    g.FillEllipse(dot, 7, 7, 18, 18);
+                    using (SolidBrush bg = new SolidBrush(Color.FromArgb(15, 23, 42)))
+                    {
+                        g.FillEllipse(bg, 2, 2, 28, 28);
+                    }
+                    using (SolidBrush dot = new SolidBrush(statusDot.A > 0 ? statusDot : Color.FromArgb(56, 189, 248)))
+                    {
+                        g.FillEllipse(dot, 7, 7, 18, 18);
+                    }
                 }
-                using (Pen border = new Pen(Color.FromArgb(226, 232, 240), 2f))
+                else if (statusDot.A > 0)
                 {
-                    g.DrawEllipse(border, 2, 2, 27, 27);
+                    // Petit point de statut en bas à droite (vert = en game, bleu = envoyé, orange = alerte)
+                    using (SolidBrush rim = new SolidBrush(Color.FromArgb(255, 15, 23, 42)))
+                    {
+                        g.FillEllipse(rim, 18, 18, 14, 14);
+                    }
+                    using (SolidBrush dot = new SolidBrush(statusDot))
+                    {
+                        g.FillEllipse(dot, 20, 20, 10, 10);
+                    }
                 }
+
                 IntPtr hIcon = bmp.GetHicon();
                 try
                 {
