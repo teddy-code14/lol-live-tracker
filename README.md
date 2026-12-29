@@ -29,6 +29,10 @@ Une copie du JSON envoyé est toujours enregistrée localement dans `matches/` :
 - Achats d'objets (`Item_Purchased` avec filtre anti-annulation)
 - Pauses détectées (utile en tournoi / scrim)
 
+## 1er lancement Windows (SmartScreen)
+
+Comme c'est un petit outil open source sans certificat de signature payant, Windows peut afficher l'écran *« Windows a protégé votre ordinateur »* lors du premier lancement : clique sur **Informations complémentaires** → **Exécuter quand même** (une seule fois), ou compile-le toi-même en 1 clic via `build.bat`.
+
 ## Désinstallation propre en 1 clic
 
 Clic droit sur l'icône **Scrubby** dans la barre des tâches → **Désinstaller proprement...** : cela retire automatiquement l'entrée de démarrage Windows et supprime uniquement les fichiers du tracker (`LoLLiveTracker.exe`, `config.json`, `LISEZMOI.txt`, `matches/`).
