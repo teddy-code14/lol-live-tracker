@@ -619,7 +619,7 @@ namespace LoLLiveTracker
                 menu.Items.Add(_statusItem);
                 menu.Items.Add(new ToolStripSeparator());
 
-                ToolStripMenuItem cfgItem = new ToolStripMenuItem("Configurer serveur & token...");
+                ToolStripMenuItem cfgItem = new ToolStripMenuItem("Configurer serveur && token...");
                 cfgItem.Click += delegate { OpenConfigDialog(); };
                 menu.Items.Add(cfgItem);
 
