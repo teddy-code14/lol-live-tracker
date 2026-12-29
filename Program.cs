@@ -1,10 +1,10 @@
-// LoLLiveTracker — Mini tracker open-source ultra-léger pour League of Legends.
+// Scrubby Live Tracker (LoLLiveTracker) — Mini tracker open-source ultra-léger pour League of Legends.
 // 100% auditable, 1 seul fichier source (~30 Ko compilé), zéro dépendance externe.
 //
 // Ce programme :
 //   1. Interroge uniquement l'API officielle locale LoL (https://127.0.0.1:2999/liveclientdata/allgamedata).
 //   2. Enregistre localement en fin de partie un résumé JSON dans ./matches/.
-//   3. Envoie ce JSON à votre serveur configuré via POST /api/tracker/ingest (si un token est défini).
+//   3. Envoie ce JSON à votre compte Scrubby (https://scrubby.fr/api/tracker/ingest) si un token est défini.
 //
 // Ce qu'il NE fait JAMAIS :
 //   - Aucun hook clavier / souris (zéro keylogger)
@@ -33,7 +33,7 @@ namespace LoLLiveTracker
 {
     internal sealed class TrackerConfig
     {
-        public string server_url = "http://127.0.0.1:8000";
+        public string server_url = "https://scrubby.fr";
         public string tracker_token = "";
         public bool auto_upload = true;
     }
@@ -410,7 +410,7 @@ namespace LoLLiveTracker
 
         public ConfigForm(TrackerConfig current)
         {
-            Text = "LoL Live Tracker — Configuration";
+            Text = "Scrubby Live Tracker — Configuration";
             Width = 460;
             Height = 250;
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -419,7 +419,7 @@ namespace LoLLiveTracker
             StartPosition = FormStartPosition.CenterScreen;
 
             Label lblUrl = new Label();
-            lblUrl.Text = "URL du serveur Web :";
+            lblUrl.Text = "URL du serveur Scrubby :";
             lblUrl.Left = 16;
             lblUrl.Top = 16;
             lblUrl.Width = 410;
@@ -428,10 +428,10 @@ namespace LoLLiveTracker
             _txtUrl.Left = 16;
             _txtUrl.Top = 36;
             _txtUrl.Width = 410;
-            _txtUrl.Text = current.server_url ?? "http://127.0.0.1:8000";
+            _txtUrl.Text = current.server_url ?? "https://scrubby.fr";
 
             Label lblTok = new Label();
-            lblTok.Text = "Token personnel du streamer (Paramètres du site) :";
+            lblTok.Text = "Token personnel Scrubby (Paramètres du site) :";
             lblTok.Left = 16;
             lblTok.Top = 68;
             lblTok.Width = 410;
@@ -602,7 +602,7 @@ namespace LoLLiveTracker
 
                 _tray = new NotifyIcon();
                 _tray.Icon = _iconIdle;
-                _tray.Text = "LoL Live Tracker — En attente de partie";
+                _tray.Text = "Scrubby Live Tracker — En attente de partie";
                 _tray.ContextMenuStrip = menu;
                 _tray.Visible = true;
                 _tray.DoubleClick += delegate { OpenConfigDialog(); };
@@ -646,7 +646,7 @@ namespace LoLLiveTracker
                                 int mm = (int)(activeSession.FinalGameTime / 60.0);
                                 int ss = (int)(activeSession.FinalGameTime % 60.0);
                                 string statusTxt = string.Format(CultureInfo.InvariantCulture, "En game : {0} ({1:00}:{2:00})", ch, mm, ss);
-                                UpdateTrayState(_iconActive, "LoL Live Tracker — " + statusTxt, statusTxt);
+                                UpdateTrayState(_iconActive, "Scrubby Live Tracker — " + statusTxt, statusTxt);
                             }
                         }
                     }
@@ -665,7 +665,7 @@ namespace LoLLiveTracker
                     }
                     activeSession = null;
                     wasInGame = false;
-                    UpdateTrayState(_iconIdle, "LoL Live Tracker — En attente de partie", "Statut : En attente de LoL...");
+                    UpdateTrayState(_iconIdle, "Scrubby Live Tracker — En attente de partie", "Statut : En attente de LoL...");
                 }
 
                 Thread.Sleep(wasInGame ? 500 : 3000);
@@ -705,21 +705,21 @@ namespace LoLLiveTracker
 
                     if (sent)
                     {
-                        UpdateTrayState(_iconOk, "LoL Live Tracker — Match envoyé !", "Dernier match envoyé : " + champSafe);
+                        UpdateTrayState(_iconOk, "Scrubby Live Tracker — Match envoyé !", "Dernier match envoyé : " + champSafe);
                     }
                     else
                     {
-                        UpdateTrayState(_iconWarn, "LoL Live Tracker — Sauvé localement", "Sauvé en local (envoi serveur échoué)");
+                        UpdateTrayState(_iconWarn, "Scrubby Live Tracker — Sauvé localement", "Sauvé en local (envoi serveur échoué)");
                     }
                 }
                 else
                 {
-                    UpdateTrayState(_iconOk, "LoL Live Tracker — Sauvé localement", "Sauvé localement : " + fileName);
+                    UpdateTrayState(_iconOk, "Scrubby Live Tracker — Sauvé localement", "Sauvé localement : " + fileName);
                 }
             }
             catch
             {
-                UpdateTrayState(_iconWarn, "LoL Live Tracker — Erreur sauvegarde", "Erreur lors de la sauvegarde locale");
+                UpdateTrayState(_iconWarn, "Scrubby Live Tracker — Erreur sauvegarde", "Erreur lors de la sauvegarde locale");
             }
         }
 
@@ -744,7 +744,7 @@ namespace LoLLiveTracker
             {
                 if (showDialog)
                 {
-                    MessageBox.Show("Renseignez d'abord l'URL du serveur et votre token personnel.", "LoL Live Tracker", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show("Renseigne d'abord l'URL Scrubby et ton token personnel.", "Scrubby Live Tracker", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
                 return;
             }
@@ -757,14 +757,14 @@ namespace LoLLiveTracker
                 string uname = res != null ? GetString(res, "username") : "";
                 if (showDialog)
                 {
-                    MessageBox.Show("Connexion OK !\nCompte connecté : " + uname, "LoL Live Tracker", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show("Connexion Scrubby OK !\nCompte connecté : " + uname, "Scrubby Live Tracker", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
             }
             catch (Exception ex)
             {
                 if (showDialog)
                 {
-                    MessageBox.Show("Échec de connexion au serveur :\n" + ex.Message, "LoL Live Tracker", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show("Échec de connexion à Scrubby :\n" + ex.Message, "Scrubby Live Tracker", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
         }
@@ -782,7 +782,7 @@ namespace LoLLiveTracker
                 }
             }
             catch { }
-            if (string.IsNullOrEmpty(cfg.server_url)) cfg.server_url = "http://127.0.0.1:8000";
+            if (string.IsNullOrEmpty(cfg.server_url)) cfg.server_url = "https://scrubby.fr";
             return cfg;
         }
 
