@@ -192,9 +192,12 @@ namespace LoLLiveTracker
         public string MySummonerName;
         public string ChampionName;
         public string GameMode;
+        public string TeamPosition;
+        public int CreepScore;
         public double GameStartWallTs;
         public double FinalGameTime;
         public Dictionary<string, object> FullRunes;
+        public List<Dictionary<string, object>> ParticipantsSnapshot = new List<Dictionary<string, object>>();
         public readonly List<Dictionary<string, object>> EventsLog = new List<Dictionary<string, object>>();
         public readonly List<Dictionary<string, object>> PausesLog = new List<Dictionary<string, object>>();
 
@@ -248,9 +251,50 @@ namespace LoLLiveTracker
             }
 
             Dictionary<string, object> meEntry = Program.FindActivePlayerEntry(allPlayers, activePlayer, MySummonerName);
-            if (string.IsNullOrEmpty(ChampionName) && meEntry != null)
+            if (meEntry != null)
             {
-                ChampionName = Program.GetString(meEntry, "championName");
+                if (string.IsNullOrEmpty(ChampionName))
+                {
+                    ChampionName = Program.GetString(meEntry, "championName");
+                }
+                if (string.IsNullOrEmpty(TeamPosition))
+                {
+                    string rawPos = Program.GetString(meEntry, "position").Trim().ToUpperInvariant();
+                    if (rawPos == "TOP" || rawPos == "JUNGLE" || rawPos == "MIDDLE" || rawPos == "BOTTOM" || rawPos == "UTILITY")
+                    {
+                        TeamPosition = rawPos;
+                    }
+                }
+                Dictionary<string, object> meScores = meEntry.ContainsKey("scores") ? meEntry["scores"] as Dictionary<string, object> : null;
+                if (meScores != null)
+                {
+                    int csVal = Program.GetInt(meScores, "creepScore", 0);
+                    if (csVal > CreepScore) CreepScore = csVal;
+                }
+            }
+
+            if (allPlayers != null && allPlayers.Count > 0)
+            {
+                List<Dictionary<string, object>> snap = new List<Dictionary<string, object>>();
+                int cap = Math.Min(allPlayers.Count, 10);
+                for (int i = 0; i < cap; i++)
+                {
+                    Dictionary<string, object> pl = allPlayers[i] as Dictionary<string, object>;
+                    if (pl == null) continue;
+                    Dictionary<string, object> pScores = pl.ContainsKey("scores") ? pl["scores"] as Dictionary<string, object> : null;
+                    Dictionary<string, object> rec = new Dictionary<string, object>();
+                    rec["summonerName"] = Program.GetString(pl, "summonerName");
+                    rec["riotId"] = Program.GetString(pl, "riotId");
+                    rec["championName"] = Program.GetString(pl, "championName");
+                    rec["team"] = Program.GetString(pl, "team").Trim().ToUpperInvariant();
+                    rec["position"] = Program.GetString(pl, "position").Trim().ToUpperInvariant();
+                    rec["kills"] = pScores != null ? Program.GetInt(pScores, "kills", 0) : 0;
+                    rec["deaths"] = pScores != null ? Program.GetInt(pScores, "deaths", 0) : 0;
+                    rec["assists"] = pScores != null ? Program.GetInt(pScores, "assists", 0) : 0;
+                    rec["creepScore"] = pScores != null ? Program.GetInt(pScores, "creepScore", 0) : 0;
+                    snap.Add(rec);
+                }
+                if (snap.Count > 0) ParticipantsSnapshot = snap;
             }
 
             // Détection de pause (utile en partie perso / tournoi)
@@ -386,15 +430,18 @@ namespace LoLLiveTracker
             for (int i = 0; i < flushed.Count; i++) EventsLog.Add(flushed[i]);
 
             Dictionary<string, object> payload = new Dictionary<string, object>();
-            payload["schema_version"] = 1;
+            payload["schema_version"] = 2;
             payload["source"] = "open_live_tracker";
             payload["my_summoner_name"] = MySummonerName ?? "";
             payload["champion"] = ChampionName ?? "";
+            payload["team_position"] = TeamPosition ?? "";
+            payload["cs"] = CreepScore;
             payload["game_mode"] = GameMode ?? "";
             payload["game_start_ts"] = Math.Round(GameStartWallTs, 3);
             payload["game_end_ts"] = Math.Round(endWallTs, 3);
             payload["final_game_time"] = Math.Round(FinalGameTime, 2);
             if (FullRunes != null) payload["runes"] = FullRunes;
+            if (ParticipantsSnapshot != null && ParticipantsSnapshot.Count > 0) payload["participants"] = ParticipantsSnapshot;
             payload["pauses"] = PausesLog;
             payload["events"] = EventsLog;
             return payload;
@@ -681,7 +728,7 @@ namespace LoLLiveTracker
                 string fileName = string.Format(CultureInfo.InvariantCulture, "match_{0}_{1}.json", DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture), champSafe);
                 string fullPath = Path.Combine(MatchesDir, fileName);
                 string jsonStr = Json.Serialize(payload);
-                File.WriteAllText(fullPath, jsonStr, Encoding.UTF8);
+                File.WriteAllText(fullPath, jsonStr, new UTF8Encoding(false));
 
                 TrackerConfig cfg = _config;
                 if (cfg != null && cfg.auto_upload && !string.IsNullOrEmpty(cfg.server_url) && !string.IsNullOrEmpty(cfg.tracker_token))
@@ -1093,12 +1140,12 @@ namespace LoLLiveTracker
                 if (nm == "Item_Purchased") hasItem = true;
             }
             string serialized = Json.Serialize(payload);
-            if (!hasTrade || !hasSpell || !hasItem || string.IsNullOrEmpty(serialized) || string.IsNullOrEmpty(s.ChampionName))
+            if (!hasTrade || !hasSpell || !hasItem || string.IsNullOrEmpty(serialized) || string.IsNullOrEmpty(s.ChampionName) || s.TeamPosition != "UTILITY" || s.CreepScore != 24 || s.ParticipantsSnapshot.Count != 1)
             {
                 Console.Error.WriteLine("SELFTEST_FAILED");
                 return 1;
             }
-            Console.WriteLine("SELFTEST_OK champ=" + s.ChampionName + " events=" + evs.Count + " json_bytes=" + serialized.Length);
+            Console.WriteLine("SELFTEST_OK champ=" + s.ChampionName + " pos=" + s.TeamPosition + " cs=" + s.CreepScore + " events=" + evs.Count + " json_bytes=" + serialized.Length);
             return 0;
         }
 
@@ -1116,7 +1163,9 @@ namespace LoLLiveTracker
             Dictionary<string, object> me = new Dictionary<string, object>
             {
                 { "riotId", "TestPlayer#EUW" }, { "summonerName", "TestPlayer" },
-                { "championName", "Alistar" }, { "items", items }
+                { "championName", "Alistar" }, { "team", "ORDER" }, { "position", "UTILITY" },
+                { "scores", new Dictionary<string, object> { { "kills", 1 }, { "deaths", 0 }, { "assists", 4 }, { "creepScore", 24 } } },
+                { "items", items }
             };
             return new Dictionary<string, object>
             {
